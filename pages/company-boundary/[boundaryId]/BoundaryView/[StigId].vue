@@ -26,11 +26,19 @@
             ></div>
           </div>
         </div>
-        <div class="flex max-w-7xl gap-x-10 pt-4">
+        <div ref="ruleSearchRoot" class="flex max-w-7xl gap-x-10 pt-4">
           <!-- Side menu popup -->
           <aside class="flex min-w-max flex-col gap-y-5 overflow-y-auto bg-white py-2 pr-4 dark:bg-gray-800">
             <nav class="flex flex-1 flex-col">
               <ul role="list" class="flex flex-1 flex-col gap-y-4">
+                <li>
+                  <RuleSearch
+                    v-model:query="ruleSearch"
+                    v-model:field="ruleSearchField"
+                    :match-count="getFilterItems().length"
+                    :total="stigDatumItems.length"
+                  />
+                </li>
                 <!-- Status Filters -->
                 <li>
                   <div class="text-xs font-semibold leading-6 text-gray-800 dark:text-white">Status</div>
@@ -178,6 +186,7 @@
                         "
                       >
                         <span
+                          data-rule-search="vuln_num"
                           :class="[
                             check.status === 'Open'
                               ? 'text-red-500'
@@ -245,15 +254,21 @@
             <!-- CHECK INFO BOX -->
             <div class="flex items-center justify-between">
               <div class="min-w-0 flex-1">
-                <h2 class="mt-2 text-2xl font-bold leading-7 text-gray-800 dark:text-white">
+                <h2 data-rule-search="vuln_num" class="mt-2 text-2xl font-bold leading-7 text-gray-800 dark:text-white">
                   {{ listOfChecks[assessmentId].vuln_num }}
                 </h2>
                 <div class="mt-1 flex flex-col sm:mt-0 sm:flex-row sm:flex-wrap sm:space-x-6">
-                  <div class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300">
+                  <div
+                    data-rule-search="rule_id"
+                    class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300"
+                  >
                     <DocumentCheckIcon class="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-500" aria-hidden="true" />
                     {{ listOfChecks[assessmentId].rule_id }}
                   </div>
-                  <div class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300">
+                  <div
+                    data-rule-search="group_title"
+                    class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300"
+                  >
                     <RectangleGroupIcon class="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-500" aria-hidden="true" />
                     {{ listOfChecks[assessmentId].group_title }}
                   </div>
@@ -295,28 +310,41 @@
             <div class="mt-4 max-w-5xl rounded-md bg-gray-900/5 p-4 underline-offset-2 dark:bg-gray-300/5">
               <div class="max-h-80 overflow-y-auto pr-6">
                 <h1 class="text-black underline dark:text-white">Rule Title:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <p
+                  data-rule-search="rule_title"
+                  class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300"
+                >
                   {{ listOfChecks[assessmentId].rule_title }}
                 </p>
 
                 <h1 class="text-md text-black underline dark:text-white">Discussion:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <p
+                  data-rule-search="vuln_discuss"
+                  class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300"
+                >
                   {{ listOfChecks[assessmentId].vuln_discuss }}
                 </p>
 
                 <h1 class="text-md text-black underline dark:text-white">Check Text:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <p
+                  data-rule-search="check_check_content"
+                  class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300"
+                >
                   {{ listOfChecks[assessmentId].check_check_content }}
                 </p>
 
                 <h1 class="text-md text-black underline dark:text-white">Fix Text:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <p
+                  data-rule-search="fixtext"
+                  class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300"
+                >
                   {{ listOfChecks[assessmentId].fixtext }}
                 </p>
               </div>
 
               <label for="finding" class="text-md mt-5 block leading-6 text-black underline dark:text-white"
                 >Finding Details:
+                <RuleSearchMatch v-if="currentRuleSearchHits.includes('finding_details')" />
               </label>
               <div class="mt-2">
                 <textarea
@@ -330,6 +358,7 @@
               </div>
               <label for="comments" class="text-md mt-5 block leading-6 text-black underline dark:text-white"
                 >Comments:
+                <RuleSearchMatch v-if="currentRuleSearchHits.includes('comments')" />
               </label>
               <div class="mb-5 mt-2">
                 <textarea
@@ -424,6 +453,7 @@ import { Listbox, ListboxButton, Disclosure, DisclosureButton, DisclosurePanel }
 import { storeToRefs } from "pinia";
 import { useIdStorageStore } from "~~/stores/IdStorage";
 import { stigSeverityToCat } from "~/utils/stig";
+import { RULE_SEARCH_ALL, matchingRuleFields, ruleMatchesSearch } from "~/utils/ruleSearch";
 
 const route = useRoute();
 const showErrorNotification = ref(false);
@@ -564,8 +594,23 @@ function getFilterItems() {
       selectedSeverities.length === 0 ||
       selectedSeverities.includes(effectiveSeverity);
 
-    return matchesStatus && matchesSeverity;
+    const matchesSearch = ruleMatchesSearch(ruleSearchTexts(item), ruleSearch.value, ruleSearchField.value);
+
+    return matchesStatus && matchesSeverity && matchesSearch;
   });
+}
+
+const ruleSearch = ref("");
+const ruleSearchField = ref(RULE_SEARCH_ALL);
+const ruleSearchRoot = ref(null);
+useRuleSearchHighlight(ruleSearchRoot, ruleSearch, ruleSearchField);
+
+function ruleSearchTexts(check) {
+  return {
+    ...check,
+    finding_details: check.AssessmentItems.map((item) => item.finding_details),
+    comments: check.AssessmentItems.map((item) => item.comments),
+  };
 }
 
 function addFilter(name) {
@@ -594,6 +639,10 @@ const listOfChecks = computed(() => {
   });
 });
 const evaluationItem = ref(listOfChecks.value[assessmentId.value]?.EvaluationItems?.[0] || null);
+const currentRuleSearchHits = computed(() => {
+  const check = listOfChecks.value[assessmentId.value];
+  return check ? matchingRuleFields(ruleSearchTexts(check), ruleSearch.value, ruleSearchField.value) : [];
+});
 
 // Check View
 // let checkData = ref(assessmentId.value);
